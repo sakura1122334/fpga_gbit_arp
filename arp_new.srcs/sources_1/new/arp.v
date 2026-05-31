@@ -27,6 +27,7 @@ wire        crc_en;
 wire        crc_clr;
 wire [7:0]  crc_d8;
 wire [31:0] crc_data;
+wire [31:0] crc_next;
 
 assign crc_d8 = gmii_txd;
 
@@ -59,6 +60,7 @@ arp_tx #(
     .des_mac     (des_mac),
     .des_ip      (des_ip),
     .crc_data    (crc_data),
+    .crc_next    (crc_next),
     .tx_done     (tx_done),
     .gmii_tx_en  (gmii_tx_en),
     .gmii_txd    (gmii_txd),
@@ -72,7 +74,8 @@ crc32_d8 u_crc32_d8 (
     .data     (crc_d8),
     .crc_en   (crc_en),
     .crc_clr  (crc_clr),
-    .crc_data (crc_data)
+    .crc_data (crc_data),
+    .crc_next (crc_next)
 );
 
 endmodule

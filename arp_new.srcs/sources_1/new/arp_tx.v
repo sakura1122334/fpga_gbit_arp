@@ -6,6 +6,7 @@ module arp_tx(
     input        [47:0]  des_mac,
     input        [31:0]  des_ip,
     input        [31:0]  crc_data,
+    input        [31:0]  crc_next,
     output  reg          gmii_tx_en,
     output  reg  [7:0]   gmii_txd,
     output  reg          crc_en,
@@ -37,7 +38,7 @@ reg  [7:0]  preamble [0:7];
 reg  [7:0]  eth_head [0:13];
 reg  [7:0]  arp_data [0:27];
 
-// ??????????????????????????????? MAC ?? IP??
+// 发送前根据 ARP 类型刷新目的 MAC 与 IP 字段
 always @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
         preamble[0] <= 8'h55; preamble[1] <= 8'h55; preamble[2] <= 8'h55; preamble[3] <= 8'h55;
@@ -67,7 +68,7 @@ always @(posedge clk or negedge rst_n) begin
         arp_data[26] <= DES_IP[15:8];     arp_data[27] <= DES_IP[7:0];
     end else if (state == st_idle && arp_tx_en) begin
         if (arp_tx_type == 1'b0) begin
-            // ARP ????? MAC + ?????????? IP
+            // ARP 请求：广播 MAC + 本机以外目标 IP
             eth_head[0]  <= DES_MAC[47:40]; eth_head[1]  <= DES_MAC[39:32];
             eth_head[2]  <= DES_MAC[31:24]; eth_head[3]  <= DES_MAC[23:16];
             eth_head[4]  <= DES_MAC[15:8];  eth_head[5]  <= DES_MAC[7:0];
@@ -78,7 +79,7 @@ always @(posedge clk or negedge rst_n) begin
             arp_data[24] <= DES_IP[31:24];  arp_data[25] <= DES_IP[23:16];
             arp_data[26] <= DES_IP[15:8];   arp_data[27] <= DES_IP[7:0];
         end else begin
-            // ARP ????????? MAC/IP??????????????
+            // ARP 应答：单播目的 MAC/IP
             eth_head[0]  <= des_mac[47:40]; eth_head[1]  <= des_mac[39:32];
             eth_head[2]  <= des_mac[31:24]; eth_head[3]  <= des_mac[23:16];
             eth_head[4]  <= des_mac[15:8];  eth_head[5]  <= des_mac[7:0];
@@ -92,7 +93,7 @@ always @(posedge clk or negedge rst_n) begin
     end
 end
 
-// ??????????????
+// 第一段：状态寄存器
 always @(posedge clk or negedge rst_n) begin
     if (!rst_n)
         state <= st_idle;
@@ -100,7 +101,7 @@ always @(posedge clk or negedge rst_n) begin
         state <= next_state;
 end
 
-// ?????????????
+// 第二段：次态逻辑
 always @(*) begin
     next_state = st_idle;
     case (state)
@@ -134,7 +135,7 @@ always @(*) begin
     endcase
 end
 
-// ???????????????
+// 第三段：输出与发送时序（与次态对齐，消除 1 拍流水线气泡）
 always @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
         cnt        <= 6'd0;
@@ -152,7 +153,7 @@ always @(posedge clk or negedge rst_n) begin
         skip_en   <= 1'b0;
         crc_clr   <= 1'b0;
 
-        case (state)
+        case (next_state)
             st_idle: begin
                 gmii_tx_en <= 1'b0;
                 crc_en     <= 1'b0;
@@ -188,7 +189,7 @@ always @(posedge clk or negedge rst_n) begin
                 end
             end
 
-            // ARP 28 ??? + 18 ??? Padding = 46 ????????????
+            // ARP 28 字节 + 18 字节 Padding = 46 字节最小帧载荷
             st_arp_data: begin
                 gmii_tx_en <= 1'b1;
                 crc_en     <= 1'b1;
@@ -209,10 +210,12 @@ always @(posedge clk or negedge rst_n) begin
 
             st_crc: begin
                 gmii_tx_en <= 1'b1;
-                crc_en     <= 1'b0; // 冻结并锁定纯净的最终 crc_data
+                crc_en     <= 1'b0;
                 case (cnt)
-                    6'd0: gmii_txd <= {~crc_data[24], ~crc_data[25], ~crc_data[26], ~crc_data[27],
-                                       ~crc_data[28], ~crc_data[29], ~crc_data[30], ~crc_data[31]};
+                    // 第 46 字节刚参与组合运算，用 crc_next 抓取纯净 FCS
+                    6'd0: gmii_txd <= {~crc_next[24], ~crc_next[25], ~crc_next[26], ~crc_next[27],
+                                       ~crc_next[28], ~crc_next[29], ~crc_next[30], ~crc_next[31]};
+                    // 后续三拍输出寄存器锁存的 crc_data 按以太网序取反
                     6'd1: gmii_txd <= {~crc_data[16], ~crc_data[17], ~crc_data[18], ~crc_data[19],
                                        ~crc_data[20], ~crc_data[21], ~crc_data[22], ~crc_data[23]};
                     6'd2: gmii_txd <= {~crc_data[8],  ~crc_data[9],  ~crc_data[10], ~crc_data[11],

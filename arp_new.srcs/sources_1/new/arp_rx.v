@@ -101,7 +101,7 @@ always @(posedge clk or negedge rst_n) begin
         skip_en     <= 1'b0;
         error_en    <= 1'b0;
 
-        case (state)
+        case (next_state)
             st_idle: begin
                 cnt <= 5'd0;
                 if (gmii_rx_dv && gmii_rxd == 8'h55)
