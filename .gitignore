@@ -1,0 +1,9 @@
+# 过滤 Vivado 编译和硬件调试产生的巨额临时文件
+.Xil/
+*.jou
+*.log
+*.str
+arp_new.hw/
+arp_new.ip_user_files/
+arp_new.runs/
+arp_new.sim/
